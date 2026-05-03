@@ -26,6 +26,7 @@ evaluation_results.json
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+frontend/tsconfig.tsbuildinfo
 
 # OS / IDE
 .DS_Store
@@ -38,3 +39,4 @@ frontend/.vite/
 enonce.md
 CLAUDE.md
 docs
+SOUMISSION_OC.md

@@ -1,5 +1,5 @@
 """Tests de l'API FastAPI avec TestClient + mock du RAGChain."""
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient

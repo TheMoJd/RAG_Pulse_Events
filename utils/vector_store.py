@@ -6,8 +6,6 @@ Index: cosine similarity via IndexFlatIP + normalisation L2.
 """
 import logging
 import pickle
-from pathlib import Path
-from typing import Optional
 
 import faiss
 import numpy as np
@@ -32,8 +30,8 @@ logger = logging.getLogger(__name__)
 class VectorStoreManager:
     """Gère la création, le chargement et la recherche dans un index FAISS."""
 
-    def __init__(self, mistral_client: Optional[Mistral] = None):
-        self.index: Optional[faiss.Index] = None
+    def __init__(self, mistral_client: Mistral | None = None):
+        self.index: faiss.Index | None = None
         self.document_chunks: list[dict] = []
         self.mistral_client = mistral_client or (
             Mistral(api_key=MISTRAL_API_KEY) if MISTRAL_API_KEY else None
@@ -96,7 +94,7 @@ class VectorStoreManager:
         logger.info(f"{len(all_chunks)} chunks créés à partir de {len(documents)} documents.")
         return all_chunks
 
-    def _generate_embeddings(self, chunks: list[dict]) -> Optional[np.ndarray]:
+    def _generate_embeddings(self, chunks: list[dict]) -> np.ndarray | None:
         if self.mistral_client is None:
             logger.error("Client Mistral indisponible (clé API manquante).")
             return None

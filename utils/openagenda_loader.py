@@ -9,9 +9,8 @@ Endpoint: https://public.opendatasoft.com/api/explore/v2.1/catalog/datasets/even
 import json
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Optional
 
 import requests
 
@@ -41,7 +40,7 @@ def _build_where_clause(city: str, lookahead_days: int) -> str:
     festival qui dure plusieurs jours et a déjà commencé reste recommandable jusqu'à
     sa date de fin.
     """
-    today = datetime.now(timezone.utc)
+    today = datetime.now(UTC)
     today_iso = today.strftime("%Y-%m-%d")
     horizon_iso = (today + timedelta(days=lookahead_days)).strftime("%Y-%m-%d")
     return (
@@ -76,10 +75,10 @@ def fetch_city_events(
 
     all_events: list[dict] = []
     offset = 0
-    total_count: Optional[int] = None
+    total_count: int | None = None
 
-    today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    horizon_iso = (datetime.now(timezone.utc) + timedelta(days=lookahead_days)).strftime("%Y-%m-%d")
+    today_iso = datetime.now(UTC).strftime("%Y-%m-%d")
+    horizon_iso = (datetime.now(UTC) + timedelta(days=lookahead_days)).strftime("%Y-%m-%d")
     logger.info(
         f"Récupération des événements à venir pour '{city}' "
         f"(du {today_iso} au {horizon_iso}, soit {lookahead_days} jours)..."
@@ -126,7 +125,7 @@ def fetch_city_events(
     return all_events
 
 
-def _request_with_retries(url: str, params: dict) -> Optional[dict]:
+def _request_with_retries(url: str, params: dict) -> dict | None:
     """GET avec retry simple sur 429/5xx."""
     for attempt in range(1, MAX_RETRIES + 1):
         try:
@@ -152,7 +151,7 @@ def _request_with_retries(url: str, params: dict) -> Optional[dict]:
 def _save_snapshot(events: list[dict], city: str, snapshot_dir: Path) -> Path:
     """Écrit la liste des events en JSON dans snapshot_dir."""
     snapshot_dir.mkdir(parents=True, exist_ok=True)
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
     path = snapshot_dir / f"events_{city.lower()}_{today}.json"
     with open(path, "w", encoding="utf-8") as f:
         json.dump(events, f, ensure_ascii=False, indent=2)
@@ -161,7 +160,7 @@ def _save_snapshot(events: list[dict], city: str, snapshot_dir: Path) -> Path:
 
 def load_events_from_snapshot(path: Path) -> list[dict]:
     """Charge un snapshot JSON depuis le disque (tests / démo offline)."""
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -176,7 +175,7 @@ def load_latest_snapshot(snapshot_dir: Path = RAW_DATA_DIR) -> list[dict]:
     return load_events_from_snapshot(snapshots[0])
 
 
-def event_to_document(event: dict) -> Optional[dict]:
+def event_to_document(event: dict) -> dict | None:
     """
     Convertit un event Open Agenda brut en un document compatible avec VectorStoreManager:
         {"page_content": str, "metadata": dict}

@@ -1,0 +1,15 @@
+[project]
+name = "rag-pulse-events"
+version = "0.1.0"
+description = "RAG assistant that recommends upcoming cultural events from Open Agenda data"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = ["frontend"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# B008: FastAPI's Depends() in defaults is the intended pattern
+ignore = ["B008"]

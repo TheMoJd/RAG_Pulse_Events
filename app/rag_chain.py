@@ -2,7 +2,6 @@
 import logging
 import re
 from datetime import date, datetime
-from typing import Optional
 
 from mistralai import Mistral
 
@@ -112,7 +111,7 @@ def is_refusal(answer: str) -> bool:
     return any(re.search(p, a) for p in _REFUSAL_PATTERNS)
 
 
-def _parse_iso_date(iso_str: Optional[str]) -> Optional[date]:
+def _parse_iso_date(iso_str: str | None) -> date | None:
     """Parse une string ISO 'YYYY-MM-DD...' en `date`. Renvoie None si invalide ou vide."""
     if not iso_str:
         return None
@@ -150,14 +149,19 @@ def _format_context(results: list[dict]) -> str:
     for i, r in enumerate(results, 1):
         md = r.get("metadata", {})
         attrs = []
-        if md.get("title"):       attrs.append(f'title="{md["title"]}"')
+        if md.get("title"):
+            attrs.append(f'title="{md["title"]}"')
         # date_iso = date officielle ISO (YYYY-MM-DD...) — c'est CELLE qui fait foi pour
         # le filtre temporel côté LLM. On la met en premier pour qu'il la voie tout de suite.
-        if md.get("date_begin"):  attrs.append(f'date_iso="{md["date_begin"]}"')
-        if md.get("daterange"):   attrs.append(f'date_label="{md["daterange"]}"')
+        if md.get("date_begin"):
+            attrs.append(f'date_iso="{md["date_begin"]}"')
+        if md.get("daterange"):
+            attrs.append(f'date_label="{md["daterange"]}"')
         loc = md.get("location_name") or md.get("address")
-        if loc:                   attrs.append(f'location="{loc}"')
-        if md.get("url"):         attrs.append(f'url="{md["url"]}"')
+        if loc:
+            attrs.append(f'location="{loc}"')
+        if md.get("url"):
+            attrs.append(f'url="{md["url"]}"')
         attrs_str = " ".join(attrs)
         blocks.append(f'<event id="{i}" {attrs_str}>\n{r["text"]}\n</event>')
     return "\n".join(blocks)
@@ -193,7 +197,7 @@ class RAGChain:
     def __init__(
         self,
         vector_store: VectorStoreManager,
-        mistral_client: Optional[Mistral] = None,
+        mistral_client: Mistral | None = None,
         model: str = MODEL_NAME,
     ):
         self.vector_store = vector_store
@@ -234,13 +238,13 @@ class RAGChain:
         )
 
         user_msg = USER_TEMPLATE.format(context=context, question=question)
-     
+
         try:
             response = self.client.chat.complete(
                 model=self.model,
                 messages=[
                     {"role": "system", "content": system_msg},
-                    {"role": "user",   "content": user_msg}    
+                    {"role": "user",   "content": user_msg}
                 ],
                 temperature=0.4,
                 max_tokens=600,  # garde-fou : empêche les réponses kilométriques

@@ -95,8 +95,9 @@ def run_ragas(predictions: list[dict]) -> dict:
     # Configuration LLM/embeddings via Mistral pour rester cohérent
     try:
         from langchain_mistralai import ChatMistralAI, MistralAIEmbeddings
-        from ragas.llms import LangchainLLMWrapper
         from ragas.embeddings import LangchainEmbeddingsWrapper
+        from ragas.llms import LangchainLLMWrapper
+
         from utils.config import MISTRAL_API_KEY, MODEL_NAME
 
         judge_llm = LangchainLLMWrapper(

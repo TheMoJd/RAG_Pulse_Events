@@ -15,9 +15,9 @@ from app.schemas import (
     RebuildRequest,
     RebuildResponse,
 )
-from utils.indexing import run_indexing
 from utils import config
 from utils.config import APP_TITLE, CORS_ORIGINS, LOOKAHEAD_DAYS, MODEL_NAME, TARGET_CITY
+from utils.indexing import run_indexing
 from utils.vector_store import VectorStoreManager
 
 logging.basicConfig(

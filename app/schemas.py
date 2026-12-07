@@ -1,5 +1,4 @@
 """Schémas Pydantic pour l'API."""
-from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -9,11 +8,11 @@ class AskRequest(BaseModel):
 
 
 class SourceItem(BaseModel):
-    title: Optional[str] = None
-    url: Optional[str] = None
-    daterange: Optional[str] = None
-    location_name: Optional[str] = None
-    image: Optional[str] = None
+    title: str | None = None
+    url: str | None = None
+    daterange: str | None = None
+    location_name: str | None = None
+    image: str | None = None
     score: float
 
 

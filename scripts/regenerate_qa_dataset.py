@@ -110,7 +110,10 @@ def main() -> int:
                 "category": original.get("category", "uncategorized"),
                 # Champs d'aide à la review humaine — à supprimer après validation
                 "_review_status": "DRAFT",
-                "_review_instructions": "Vérifier que ground_truth décrit la réponse IDÉALE. Corriger si le bot s'est trompé. Puis supprimer ce champ et `_original_ground_truth`.",
+                "_review_instructions": (
+                    "Vérifier que ground_truth décrit la réponse IDÉALE. Corriger si le bot "
+                    "s'est trompé. Puis supprimer ce champ et `_original_ground_truth`."
+                ),
                 "_original_ground_truth": original.get("ground_truth", ""),
             }
         )
@@ -140,7 +143,7 @@ def main() -> int:
     print("   3. Supprime les champs `_review_status`, `_review_instructions`, `_original_ground_truth`.")
     print("   4. Renomme :")
     print("      Move-Item tests/qa_dataset.json tests/qa_dataset.v1_brest_style.json")
-    print(f"      Move-Item tests/qa_dataset.draft.json tests/qa_dataset.json")
+    print("      Move-Item tests/qa_dataset.draft.json tests/qa_dataset.json")
     print("   5. Re-lance : python -m scripts.evaluate_rag")
     print("\n💡 Astuce : la question hors-domaine (q15 météo) a probablement un ground_truth")
     print("   bizarre car le bot a refusé. Tu peux la garder telle quelle (la formule de refus)")

@@ -19,7 +19,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Code applicatif
 COPY app/ ./app/
 COPY utils/ ./utils/
-COPY indexer.py ./
 
 # Création des dossiers persistants (montés via volumes en compose)
 RUN mkdir -p /app/vector_db /app/data/raw

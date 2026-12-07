@@ -13,7 +13,7 @@ from app.schemas import (
     RebuildRequest,
     RebuildResponse,
 )
-from indexer import run_indexing
+from utils.indexing import run_indexing
 from utils.config import APP_TITLE, LOOKAHEAD_DAYS, MODEL_NAME, TARGET_CITY
 from utils.vector_store import VectorStoreManager
 
@@ -35,7 +35,7 @@ async def lifespan(app: FastAPI):
     vs = VectorStoreManager()
     if vs.size == 0:
         logger.warning(
-            "⚠️  Index FAISS vide. Lance `python indexer.py` ou POST /rebuild "
+            "⚠️  Index FAISS vide. Lance `python -m scripts.indexer` ou POST /rebuild "
             "pour le construire."
         )
     state["vector_store"] = vs

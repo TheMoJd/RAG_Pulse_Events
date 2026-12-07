@@ -4,47 +4,17 @@ CLI d'indexation: récupère les événements Open Agenda pour la ville cible
 persisté dans `vector_db/`.
 
 Usage:
-    python indexer.py                          # fetch live + index
-    python indexer.py --use-snapshot           # repart du dernier snapshot data/raw/
-    python indexer.py --lookahead-days 60      # fenêtre d'anticipation personnalisée
-    python indexer.py --city "Lyon"            # autre ville (override .env)
+    python -m scripts.indexer                  # fetch live + index
+    python -m scripts.indexer --use-snapshot   # repart du dernier snapshot data/raw/
+    python -m scripts.indexer --lookahead-days 60 # fenêtre d'anticipation personnalisée
+    python -m scripts.indexer --city "Lyon"    # autre ville (override .env)
 """
 import argparse
 import logging
 import sys
-from pathlib import Path
 
-from utils.config import LOOKAHEAD_DAYS, RAW_DATA_DIR, TARGET_CITY
-from utils.openagenda_loader import (
-    events_to_documents,
-    fetch_city_events,
-    load_latest_snapshot,
-)
-from utils.vector_store import VectorStoreManager
-
-
-def run_indexing(city: str, lookahead_days: int, use_snapshot: bool) -> int:
-    """Pipeline complet: events → documents → chunks → embeddings → FAISS."""
-    if use_snapshot:
-        events = load_latest_snapshot(RAW_DATA_DIR)
-        if not events:
-            logging.error(f"Aucun snapshot trouvé dans {RAW_DATA_DIR}. Lance sans --use-snapshot.")
-            return 0
-    else:
-        events = fetch_city_events(city=city, lookahead_days=lookahead_days, save_snapshot=True)
-
-    if not events:
-        logging.warning("Aucun événement à indexer.")
-        return 0
-
-    documents = events_to_documents(events)
-    if not documents:
-        logging.error("Aucun document valide après conversion.")
-        return 0
-
-    vs = VectorStoreManager()
-    vs.build_index(documents)
-    return vs.size
+from utils.config import LOOKAHEAD_DAYS, TARGET_CITY
+from utils.indexing import run_indexing
 
 
 def main() -> int:
@@ -69,7 +39,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    logging.info(f"=== Indexation Puls-Events ===")
+    logging.info("=== Indexation Puls-Events ===")
     logging.info(f"  ville: {args.city}")
     logging.info(f"  fenêtre: {args.lookahead_days} jours à venir")
     logging.info(f"  source: {'snapshot local' if args.use_snapshot else 'API live'}")

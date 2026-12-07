@@ -11,13 +11,13 @@ Pourquoi ce script :
     "model-generated GT with human validation" — standard en éval RAG.
 
 Workflow:
-    1. Lance `python evaluate_rag.py` (produit evaluation_results.json)
-    2. Lance `python regenerate_qa_dataset.py` (produit tests/qa_dataset.draft.json)
+    1. Lance `python -m scripts.evaluate_rag` (produit evaluation_results.json)
+    2. Lance `python -m scripts.regenerate_qa_dataset` (produit tests/qa_dataset.draft.json)
     3. Édite manuellement le draft : pour chaque question, vérifie que le ground_truth
        décrit la réponse IDÉALE. Corrige si le bot s'est trompé.
     4. Supprime les champs "_review_*" une fois validé.
     5. Renomme : `tests/qa_dataset.draft.json` → `tests/qa_dataset.json`.
-    6. Re-lance `python evaluate_rag.py` pour la v2 des métriques.
+    6. Re-lance `python -m scripts.evaluate_rag` pour la v2 des métriques.
 """
 import argparse
 import json
@@ -25,7 +25,7 @@ import re
 import sys
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PREDICTIONS_FILE = PROJECT_ROOT / "evaluation_results.json"
 ORIGINAL_QA_FILE = PROJECT_ROOT / "tests" / "qa_dataset.json"
 DEFAULT_DRAFT_FILE = PROJECT_ROOT / "tests" / "qa_dataset.draft.json"
@@ -83,7 +83,7 @@ def main() -> int:
 
     pred_path = Path(args.predictions)
     if not pred_path.exists():
-        print(f"❌ {pred_path} introuvable. Lance d'abord `python evaluate_rag.py`.")
+        print(f"❌ {pred_path} introuvable. Lance d'abord `python -m scripts.evaluate_rag`.")
         return 1
 
     with open(pred_path, encoding="utf-8") as f:
@@ -141,7 +141,7 @@ def main() -> int:
     print("   4. Renomme :")
     print("      Move-Item tests/qa_dataset.json tests/qa_dataset.v1_brest_style.json")
     print(f"      Move-Item tests/qa_dataset.draft.json tests/qa_dataset.json")
-    print("   5. Re-lance : python evaluate_rag.py")
+    print("   5. Re-lance : python -m scripts.evaluate_rag")
     print("\n💡 Astuce : la question hors-domaine (q15 météo) a probablement un ground_truth")
     print("   bizarre car le bot a refusé. Tu peux la garder telle quelle (la formule de refus)")
     print("   ou la remplacer par : 'Cette question est hors-domaine. Refus poli attendu.'")

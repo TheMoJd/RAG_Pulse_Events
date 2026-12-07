@@ -8,7 +8,7 @@ Métriques calculées:
 - context_recall      : couverture du ground_truth par le contexte
 
 Usage:
-    python evaluate_rag.py [--output evaluation_results.json]
+    python -m scripts.evaluate_rag [--output evaluation_results.json]
 
 Sortie:
     - tableau récapitulatif imprimé
@@ -26,8 +26,9 @@ from pathlib import Path
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
-QA_DATASET_PATH = Path(__file__).parent / "tests" / "qa_dataset.json"
-DEFAULT_OUTPUT = Path(__file__).parent / "evaluation_results.json"
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+QA_DATASET_PATH = PROJECT_ROOT / "tests" / "qa_dataset.json"
+DEFAULT_OUTPUT = PROJECT_ROOT / "evaluation_results.json"
 
 
 def collect_predictions(qa_items: list[dict]) -> list[dict]:
@@ -37,7 +38,7 @@ def collect_predictions(qa_items: list[dict]) -> list[dict]:
 
     vs = VectorStoreManager()
     if vs.size == 0:
-        logger.error("Index FAISS vide. Lance `python indexer.py` d'abord.")
+        logger.error("Index FAISS vide. Lance `python -m scripts.indexer` d'abord.")
         sys.exit(1)
 
     rag = RAGChain(vector_store=vs)

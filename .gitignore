@@ -19,8 +19,11 @@ venv/
 vector_db/*.idx
 vector_db/*.pkl
 
-# Évaluation
-evaluation_results.json
+# Evaluation outputs
+evaluation_results*.json
+
+# Raw Open Agenda snapshots (fetched with scripts/fetch_events.py)
+data/raw/
 
 # Frontend
 frontend/node_modules/
@@ -39,4 +42,7 @@ frontend/tsconfig.tsbuildinfo
 enonce.md
 CLAUDE.md
 docs
+# Course deliverables (kept locally)
 SOUMISSION_OC.md
+RAPPORT_TECHNIQUE.md
+PRESENTATION.pptx

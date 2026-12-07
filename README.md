@@ -1,345 +1,135 @@
-# Puls-Events — Assistant RAG pour événements culturels
+# Puls-Events: a RAG assistant for cultural events in Paris
 
-POC d'un chatbot intelligent qui répond aux questions sur les **événements culturels à venir à Paris** (printemps + été, fenêtre de 4 mois) en s'appuyant sur les données publiques **Open Agenda**. Le système combine **recherche vectorielle FAISS** et **génération Mistral** orchestrées par **LangChain**, exposé par une **API REST FastAPI** et consommé par un **frontend React** esthétique.
+[![CI](https://github.com/TheMoJd/RAG_Pulse_Events/actions/workflows/ci.yml/badge.svg)](https://github.com/TheMoJd/RAG_Pulse_Events/actions/workflows/ci.yml)
 
-> *Développez un assistant pour la recommandation d'événements culturels* — pour Puls-Events (cliente fictive).
+Ask in plain French what to do in Paris and get recommendations grounded in real, upcoming events from the public **Open Agenda** dataset: FAISS retrieval over Mistral embeddings, a Mistral chat model for the answer, served by FastAPI and a React chat UI.
 
-## Démo en images
+![Puls-Events chat UI answering a question about exhibitions, with event source cards](assets/screenshot.png)
 
-```
-┌──────────────────────────────────────────────────────────┐
-│  P   Puls-Events                       ●  ~2000 chunks   │
-│      Assistant culturel — Paris             indexés      │
-├──────────────────────────────────────────────────────────┤
-│                                                          │
-│   👤 Quels concerts à Paris ce week-end ?               │
-│                                                          │
-│   🤖 Voici quelques idées :                              │
-│      1. Concert jazz à La Cigale (Vendredi 21h)          │
-│      2. Récital classique à la Philharmonie              │
-│      3. Festival électro à La Villette                   │
-│                                                          │
-│      ┌──────────────────┐  ┌──────────────────┐          │
-│      │ 🎵 Concert Jazz  │  │ 🎭 Solidays 2026 │          │
-│      │ 📅 Sam 21h       │  │ 📅 26-28 juin    │          │
-│      │ 📍 La Cigale     │  │ 📍 Hippodrome    │          │
-│      │ 87% pertinent    │  │ 79% pertinent    │          │
-│      └──────────────────┘  └──────────────────┘          │
-└──────────────────────────────────────────────────────────┘
-```
+## Stack
 
----
-
-## 1. Architecture
-
-```
-┌──────────────┐    HTTP    ┌────────────┐    embed/search    ┌────────────┐
-│  React (UI)  │ ─────────► │  FastAPI   │ ─────────────────► │  FAISS     │
-│  Vite + TS   │ ◄───────── │  /ask      │                    │  IndexFlatIP│
-│  Tailwind    │            │  /rebuild  │                    │  + cosine  │
-└──────────────┘            │  /health   │                    └────────────┘
-                            └────┬───────┘                          ▲
-                                 │ chat                       index │
-                                 ▼                                  │
-                            ┌────────────┐                          │
-                            │  Mistral   │                          │
-                            │  small +   │                          │
-                            │  embed     │                          │
-                            └────────────┘                          │
-                                                                    │
-              ┌────────────────────┐    fetch     ┌─────────────────┴──────┐
-              │ Open Agenda public │ ───────────► │ indexer.py             │
-              │ (Opendatasoft v2.1)│              │ chunks → embeddings    │
-              └────────────────────┘              └────────────────────────┘
-```
-
-### Choix technologiques
-
-| Composant | Choix | Justification |
-|---|---|---|
-| **Source de données** | Dataset public Opendatasoft `evenements-publics-openagenda` | Pas de clé API, données fraîches d'Open Agenda, ODSQL puissant pour filtrer |
-| **Filtre temporel** | `firstdate_begin >= now() - 365j` | Conformité avec l'énoncé (1 an passé + à venir) |
-| **Embeddings** | `mistral-embed` (1024 dim) | Imposé par le brief, qualité multilingue FR |
-| **Index vectoriel** | FAISS `IndexFlatIP` + L2-norm | Cosine exacte, suffisant pour ~600 chunks ; `IVF`/`HNSW` over-engineering ici |
-| **Chunking** | RecursiveCharacterTextSplitter (1500 c / 150 c overlap) | Compromis taille texte / précision sémantique |
-| **LLM** | `mistral-small-latest` (T=0.2) | Bon ratio qualité/coût pour le POC |
-| **Backend** | FastAPI + Uvicorn | Swagger auto, types Pydantic, async natif |
-| **Frontend** | Vite + React + TS + Tailwind | DX rapide, build minimal, esthétique |
-| **Évaluation** | Ragas (faithfulness, answer_relevancy, context_precision/recall) | Standard de l'éval RAG, juge LLM Mistral |
-| **Conteneurisation** | Docker Compose 2 services | Déployable en local et sur VPS |
-
----
-
-## 2. Structure du projet
-
-```
-RAG_Pulse_Events/
-├── app/                              # API FastAPI
-│   ├── main.py                       # /ask, /rebuild, /health, CORS, lifespan
-│   ├── schemas.py                    # Pydantic models
-│   └── rag_chain.py                  # Logique RAG (retrieve + prompt + generate)
-├── utils/
-│   ├── config.py                     # Variables centralisées (.env)
-│   ├── openagenda_loader.py          # Fetch/parse Open Agenda
-│   └── vector_store.py               # FAISS + embeddings Mistral
-├── frontend/                         # Vite + React + TS + Tailwind
-│   ├── src/
-│   │   ├── App.tsx
-│   │   ├── api.ts
-│   │   └── components/
-│   │       ├── ChatBox.tsx
-│   │       ├── MessageBubble.tsx
-│   │       └── EventCard.tsx
-│   ├── Dockerfile                    # Multi-stage build → nginx
-│   └── nginx.conf                    # Proxy /api → api:8000
-├── data/raw/                         # Snapshots JSON Open Agenda (committés)
-├── vector_db/                        # Index FAISS + chunks (généré, gitignored)
-├── tests/
-│   ├── test_openagenda_loader.py     # 9 tests
-│   ├── test_vector_store.py          # 6 tests (mocks Mistral)
-│   ├── test_api.py                   # 6 tests FastAPI
-│   ├── fixtures/events_sample.json   # 10 events sample (parsing)
-│   └── qa_dataset.json               # 15 Q/R annotées
-├── indexer.py                        # CLI: fetch → chunks → embed → FAISS
-├── evaluate_rag.py                   # Pipeline Ragas
-├── Dockerfile.api                    # Image FastAPI
-├── docker-compose.yml                # api + frontend
-├── requirements.txt
-├── .env.example
-└── pytest.ini
-```
-
----
-
-## 3. Démarrage rapide
-
-### Prérequis
-- Python ≥ 3.10
-- Node.js ≥ 18 (pour le frontend en dev)
-- Docker + Docker Compose (optionnel)
-- Une clé API Mistral ([console.mistral.ai](https://console.mistral.ai))
-
-### A. En local (dev)
-
-```bash
-# 1. Cloner et configurer
-git clone <repo-url> && cd RAG_Pulse_Events
-cp .env.example .env             # éditer avec ta clé MISTRAL_API_KEY
-
-# 2. Environnement Python
-python -m venv env
-source env/bin/activate
-pip install -r requirements.txt
-
-# 3. Construire l'index (fetch live + embeddings)
-python indexer.py
-# → ~30s, ~590 chunks, sauvegardé dans vector_db/
-
-# 4. Tests
-pytest -m "not live"             # 20 tests offline
-# pytest -m live                 # 1 test réseau (Open Agenda)
-
-# 5. Lancer l'API (terminal A)
-uvicorn app.main:app --reload
-# → http://localhost:8000/docs
-
-# 6. Lancer le frontend (terminal B)
-cd frontend
-npm install
-npm run dev
-# → http://localhost:5173
-```
-
-### B. Avec Docker (démo / VPS)
-
-```bash
-# Construire l'index AVANT le up (volume monté)
-python indexer.py
-
-# Lancer la stack
-docker compose up --build
-# → http://localhost     (frontend)
-# → http://localhost:8000/docs  (Swagger)
-```
-
-### C. Évaluation Ragas
-
-```bash
-python evaluate_rag.py
-# → tableau récapitulatif + evaluation_results.json
-```
-
----
-
-## 4. API
-
-Documentation interactive : `http://localhost:8000/docs`
-
-### `GET /health`
-```json
-{ "status": "ok", "index_size": 590, "model": "mistral-small-latest" }
-```
-
-### `POST /ask`
-```bash
-curl -X POST http://localhost:8000/ask \
-  -H 'Content-Type: application/json' \
-  -d '{"question":"Quels concerts à Paris ce week-end ?"}'
-```
-```json
-{
-  "answer": "Voici quelques idées de concerts à Paris ce week-end : ...",
-  "sources": [
-    {
-      "title": "Concert jazz à La Cigale",
-      "url": "https://openagenda.com/.../concert-jazz-la-cigale",
-      "daterange": "Samedi 21 juin, 21h00",
-      "location_name": "La Cigale",
-      "image": "https://cdn.openagenda.com/main/...",
-      "score": 87.45
-    }
-  ]
-}
-```
-
-### `POST /rebuild`
-Reconstruit l'index FAISS depuis l'API Open Agenda (live) ou le dernier snapshot local.
-```bash
-curl -X POST http://localhost:8000/rebuild \
-  -H 'Content-Type: application/json' \
-  -d '{"use_snapshot": false}'
-```
-
----
-
-## 5. Pipeline de données
-
-```
-1. fetch_city_events()
-   → GET /catalog/datasets/evenements-publics-openagenda/records
-     ?where=location_city="Paris" AND lastdate_end >= date'2026-05-01' AND firstdate_begin <= date'2026-08-29'
-     &limit=100&offset=…
-   → ~506 events
-   → snapshot data/raw/events_paris_<YYYY-MM-DD>.json
-
-2. event_to_document()
-   → page_content = "Titre: …\nDescription: …\nDates: …\nLieu: …\nMots-clés: …"
-   → metadata = {uid, title, url, daterange, date_begin, city, …}
-
-3. RecursiveCharacterTextSplitter
-   → 590 chunks (1500c, overlap 150c)
-
-4. mistralai.embeddings.create(inputs=[…])
-   → 590 vecteurs × 1024 dim (par lots de 32)
-
-5. faiss.normalize_L2 + IndexFlatIP.add
-   → vector_db/faiss_index.idx + document_chunks.pkl
-```
-
----
-
-## 6. Évaluation
-
-Jeu d'évaluation : **15 questions annotées** dans [tests/qa_dataset.json](tests/qa_dataset.json), couvrant :
-- **Lieux spécifiques** (galerie Comoedia, musée de la Marine, médiathèque Capucins, château)
-- **Thématiques** (concerts, expositions, festivals, visites guidées, événements maritimes)
-- **Recommandations libres** ("que faire pour un amateur d'art ?")
-- **Hors-domaine** (test du refus poli)
-
-Métriques Ragas calculées (juge = `mistral-small-latest`) :
-
-| Métrique | Description |
+| Layer | Choice |
 |---|---|
-| **faithfulness** | La réponse reste fidèle au contexte récupéré (pas d'hallucination) |
-| **answer_relevancy** | Pertinence de la réponse vis-à-vis de la question |
-| **context_precision** | Pertinence du contexte récupéré pour la question |
-| **context_recall** | Couverture du ground_truth par le contexte |
+| Data | Open Agenda via the public Opendatasoft dataset `evenements-publics-openagenda` (no API key) |
+| Chunking | LangChain `RecursiveCharacterTextSplitter` (1,500 chars, 150 overlap) |
+| Embeddings | `mistral-embed` (1,024 dims) |
+| Vector store | FAISS `IndexFlatIP` on L2-normalised vectors (exact cosine search) |
+| Generation | Mistral chat model set by `MISTRAL_MODEL` (default `mistral-medium-latest`), temperature 0.4 |
+| API | FastAPI + Uvicorn |
+| Frontend | React 18, Vite, TypeScript, Tailwind CSS |
+| Evaluation | Ragas (faithfulness, answer relevancy, context precision and recall) |
+| Packaging | Docker Compose (API + nginx-served frontend) |
 
-Lancer l'éval : `python evaluate_rag.py` → tableau + `evaluation_results.json`.
+## Architecture
 
----
-
-## 7. Tests unitaires
-
-```bash
-pytest -m "not live"
+```mermaid
+flowchart LR
+    OA[(Open Agenda<br/>Opendatasoft API)] -->|fetch upcoming events| IDX[Indexing pipeline<br/>utils/indexing.py]
+    IDX -->|chunks| EMB[mistral-embed]
+    EMB --> FAISS[(FAISS index<br/>vector_db/)]
+    UI[React chat UI] -->|POST /api/ask| API[FastAPI]
+    API -->|top-k search| FAISS
+    API -->|system prompt + events context| LLM[Mistral chat model]
+    LLM --> API --> UI
 ```
 
-| Module | Tests offline | Tests live | Couverture |
-|---|---|---|---|
-| `test_openagenda_loader.py` | 8 | 1 | parsing, filtre, conversion event→doc, snapshot roundtrip |
-| `test_vector_store.py` | 6 | 0 | build, persistence, search, gestion vide (mock Mistral) |
-| `test_api.py` | 6 | 0 | /health, /ask, /rebuild, validation, erreurs 503 |
+1. `fetch_city_events` pulls events of `TARGET_CITY` that are not over yet and start within `LOOKAHEAD_DAYS` (ODSQL filter on `lastdate_end` and `firstdate_begin`, paginated).
+2. Each event becomes a document (title, description, dates, venue, keywords) with metadata (URL, image, dates).
+3. Documents are chunked, embedded in batches of 32 and stored in FAISS, persisted to `vector_db/`.
+4. `/ask` retrieves the top 5 chunks, wraps them in `<event>` blocks with their ISO dates, and asks the model to recommend only upcoming events from that context. The system prompt includes today's date and refuses instructions injected in the question.
 
-**20 tests offline** (pas d'appel réseau, pas de coût Mistral) + 1 test live (`-m live`, smoke fetch Open Agenda).
+## Quick start
 
----
+Requirements: Python 3.11+, Node.js 20+, a [Mistral API key](https://console.mistral.ai).
 
-## 8. Variables d'environnement
+```bash
+git clone git@github.com:TheMoJd/RAG_Pulse_Events.git && cd RAG_Pulse_Events
+cp .env.example .env                       # set MISTRAL_API_KEY (and ADMIN_TOKEN if you need /rebuild)
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
 
-Voir [.env.example](.env.example).
+python -m scripts.indexer                  # fetch Open Agenda + build the FAISS index
+uvicorn app.main:app --reload              # API on http://localhost:8000/docs
 
-| Variable | Défaut | Rôle |
+cd frontend && npm ci && npm run dev       # UI on http://localhost:5173 (proxies /api to :8000)
+```
+
+With Docker, build the index first (it is mounted as a volume), then run `docker compose up --build` and open http://localhost.
+
+### Scripts
+
+| Command | Purpose |
+|---|---|
+| `python -m scripts.fetch_events [--city Lyon] [--lookahead-days 60]` | Save a raw Open Agenda snapshot to `data/raw/` (git-ignored) |
+| `python -m scripts.indexer [--use-snapshot]` | Build the FAISS index from the live API or the latest snapshot |
+| `python -m scripts.evaluate_rag` | Run the Ragas evaluation on `tests/qa_dataset.json` |
+| `python -m scripts.regenerate_qa_dataset` | Draft new ground truths from the bot's answers, for human review |
+
+Raw snapshots can contain organisers' contact details: they stay local and are never committed. Tests use the small fixture in `tests/fixtures/events_sample.json`.
+
+## API
+
+| Endpoint | Description |
+|---|---|
+| `GET /health` | Status, index size and configured model |
+| `POST /ask` | `{"question": "..."}` → `{"answer": "...", "sources": [{title, url, daterange, location_name, image, score}]}` |
+| `POST /rebuild` | Rebuild the index (`{"use_snapshot": false}`). Requires `Authorization: Bearer $ADMIN_TOKEN` |
+
+```bash
+curl -X POST http://localhost:8000/ask -H 'Content-Type: application/json' \
+  -d '{"question": "Quelles expositions à Paris en juin ?"}'
+```
+
+### Security
+
+- `POST /rebuild` triggers paid embedding calls, so it requires an admin token compared in constant time. When `ADMIN_TOKEN` is unset the endpoint is disabled (503).
+- CORS only allows the origins listed in `CORS_ORIGINS`. In Docker the frontend reaches the API through the nginx proxy on the same origin.
+- Secrets live in `.env`, which is git-ignored.
+
+## Configuration
+
+| Variable | Default | Role |
 |---|---|---|
-| `MISTRAL_API_KEY` | *(requis)* | Clé API Mistral |
-| `MISTRAL_MODEL` | `mistral-small-latest` | Modèle de génération |
-| `TARGET_CITY` | `Paris` | Ville cible (filtre `location_city`) |
-| `LOOKAHEAD_DAYS` | `120` | Fenêtre d'anticipation (events qui commencent dans les N prochains jours) |
+| `MISTRAL_API_KEY` | required | Mistral API key |
+| `MISTRAL_MODEL` | `mistral-medium-latest` | Chat model used for answers (and as the Ragas judge) |
+| `TARGET_CITY` | `Paris` | City filter on `location_city` |
+| `LOOKAHEAD_DAYS` | `120` | Index events starting within the next N days |
+| `ADMIN_TOKEN` | empty (disabled) | Bearer token for `POST /rebuild` |
+| `CORS_ORIGINS` | `http://localhost:5173,http://localhost` | Comma-separated allowed origins |
 
----
+## Evaluation
 
-## 9. Déploiement VPS (phase 2)
+Ragas on 15 annotated questions (`tests/qa_dataset.json`): venue-specific, thematic, open recommendations and out-of-scope questions. Ground truths were drafted from the bot's answers, then reviewed by hand. Mistral is used both as the generator and as the judge.
+
+| Metric | Score |
+|---|---|
+| Faithfulness | 0.50 |
+| Answer relevancy | 0.63 |
+| Context precision | 0.46 |
+| Context recall | 0.66 |
+
+Faithfulness and context precision are the weak spots. Open Agenda also lists non-cultural events (recruiting, professional training, trade fairs) that pure dense search can surface. Next steps would be a reranker, hybrid BM25 + dense search, and filtering non-cultural categories at indexing time.
+
+## Tests and quality
 
 ```bash
-# Sur le VPS
-git clone <repo>
-cd RAG_Pulse_Events
-cp .env.example .env && nano .env       # ajouter la clé
-python indexer.py                        # ou docker run … indexer.py
-docker compose up -d --build
+ruff check .
+pytest -m "not live"      # 24 offline tests, Mistral is mocked
+pytest -m live            # smoke test against the real Open Agenda API
 ```
 
-Pour **HTTPS automatique** : ajouter un service Caddy en front du compose :
-```yaml
-  caddy:
-    image: caddy:alpine
-    ports: ["80:80","443:443"]
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile
-      - caddy_data:/data
-```
-avec `Caddyfile` :
-```
-mondomaine.fr {
-    reverse_proxy frontend:80
-}
-```
+CI (GitHub Actions) runs ruff, the offline tests and the frontend build on every push and pull request.
 
----
+## Limitations
 
-## 10. Pistes d'amélioration
+- The index is a snapshot: events go stale until the next `/rebuild` (no scheduled refresh).
+- Single city per deployment, no conversation memory, no streaming.
+- Ragas scores rely on a small 15-question set and an LLM judge, so treat them as indicative.
 
-- **Filtrage métier** : exclure les events non culturels qui polluent parfois Open Agenda (recrutement, formation pro, salons commerciaux) via un filtre sur `keywords_fr` ou `originagenda_uid`
-- **Reranking** : ajouter un cross-encoder pour réordonner les top-k FAISS
-- **Hybrid search** : combiner BM25 + dense pour mieux gérer les noms propres (lieux, artistes)
-- **Streaming** : utiliser `client.chat.stream()` pour afficher la réponse en streaming dans le frontend
-- **Cache de réponses** : Redis/in-memory sur les questions fréquentes
-- **Refresh automatique** : cron quotidien `/rebuild` ou diff incrémental sur `updatedat`
-- **Multi-villes** : paramètre `city` dans la requête + index multi-tenant
-- **Mémoire de conversation** : si exigé par les utilisateurs (hors scope POC)
-- **Auth `/rebuild`** : header admin token pour la prod
+## Context
 
----
+Built as a proof of concept for a fictional client (Puls-Events) during the OpenClassrooms AI Engineer program ("Develop an assistant for cultural event recommendations"). The starting point was the course's `SimpleRAGMistral` skeleton. Event data comes from [Open Agenda](https://openagenda.com) through [Opendatasoft](https://public.opendatasoft.com).
 
-## 11. Crédits
+## License
 
-- **Données** : [Open Agenda](https://openagenda.com) via [public.opendatasoft.com](https://public.opendatasoft.com)
-- **LLM** : [Mistral AI](https://mistral.ai)
-- **Stack** : FastAPI, LangChain, FAISS, Ragas, Vite, React, Tailwind
-- **Inspiration** : squelette `SimpleRAGMistral` du cours OpenClassrooms *Mettez en place un RAG pour un LLM*
-
----
-
-## Licence
-
-POC éducatif — usage non commercial.
+Source-available for non-commercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE).

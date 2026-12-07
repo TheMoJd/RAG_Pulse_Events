@@ -1,9 +1,11 @@
 """API FastAPI exposant le RAG Puls-Events."""
 import logging
+import secrets
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.rag_chain import RAGChain
 from app.schemas import (
@@ -14,7 +16,8 @@ from app.schemas import (
     RebuildResponse,
 )
 from utils.indexing import run_indexing
-from utils.config import APP_TITLE, LOOKAHEAD_DAYS, MODEL_NAME, TARGET_CITY
+from utils import config
+from utils.config import APP_TITLE, CORS_ORIGINS, LOOKAHEAD_DAYS, MODEL_NAME, TARGET_CITY
 from utils.vector_store import VectorStoreManager
 
 logging.basicConfig(
@@ -52,14 +55,33 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS — ouvert pour le POC (frontend en local + futur VPS)
+# CORS — limité aux origines configurées (CORS_ORIGINS). En production le frontend
+# passe par le proxy nginx (même origine), donc CORS ne sert qu'au dev.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "Authorization"],
 )
+
+_bearer = HTTPBearer(auto_error=False)
+
+
+def require_admin(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+) -> None:
+    """Vérifie le jeton admin (comparaison à temps constant)."""
+    expected = config.ADMIN_TOKEN
+    if not expected:
+        raise HTTPException(status_code=503, detail="Endpoint désactivé : ADMIN_TOKEN non défini.")
+    provided = credentials.credentials if credentials else ""
+    if not secrets.compare_digest(provided.encode(), expected.encode()):
+        raise HTTPException(
+            status_code=401,
+            detail="Jeton admin invalide ou manquant.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
 
 # --- Endpoints ---
@@ -89,7 +111,12 @@ def ask(req: AskRequest) -> AskResponse:
     return AskResponse(**result)
 
 
-@app.post("/rebuild", response_model=RebuildResponse, tags=["Admin"])
+@app.post(
+    "/rebuild",
+    response_model=RebuildResponse,
+    tags=["Admin"],
+    dependencies=[Depends(require_admin)],
+)
 def rebuild(req: RebuildRequest = RebuildRequest()) -> RebuildResponse:
     """Reconstruit l'index FAISS à partir d'Open Agenda (ou d'un snapshot local)."""
     try:
@@ -100,7 +127,7 @@ def rebuild(req: RebuildRequest = RebuildRequest()) -> RebuildResponse:
         )
     except Exception as e:
         logger.exception("Erreur pendant /rebuild")
-        raise HTTPException(status_code=500, detail=f"Erreur reconstruction: {e}")
+        raise HTTPException(status_code=500, detail="Erreur pendant la reconstruction.") from e
 
     if n_chunks == 0:
         raise HTTPException(status_code=500, detail="L'indexation n'a produit aucun chunk.")

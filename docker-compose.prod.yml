@@ -13,7 +13,8 @@
 #   docker compose -f docker-compose.prod.yml up -d --build
 #
 # Construction initiale de l'index FAISS (après le 1er up) :
-#   curl -X POST -u admin:<password> https://rag-pulse-events.duckdns.org/api/rebuild \
+#   curl -X POST https://rag-pulse-events.duckdns.org/api/rebuild \
+#        -H "Authorization: Bearer $ADMIN_TOKEN" \
 #        -H 'Content-Type: application/json' -d '{"use_snapshot": false}'
 
 services:

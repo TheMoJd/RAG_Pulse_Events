@@ -37,3 +37,14 @@ SEARCH_K = 5
 
 # --- App ---
 APP_TITLE = "Puls-Events — Assistant culturel"
+
+# --- Sécurité ---
+# Jeton exigé par POST /rebuild (header "Authorization: Bearer <token>").
+# Non défini → l'endpoint reste désactivé (503).
+ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "")
+# Origines autorisées par CORS, séparées par des virgules.
+CORS_ORIGINS = [
+    o.strip()
+    for o in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost").split(",")
+    if o.strip()
+]

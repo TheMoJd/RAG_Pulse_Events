@@ -84,18 +84,75 @@ def test_ask_503_when_index_empty(monkeypatch):
     assert r.status_code == 503
 
 
-def test_rebuild_calls_indexer(monkeypatch, client):
+ADMIN_TOKEN = "test-admin-token"
+
+
+@pytest.fixture
+def admin_token(monkeypatch):
+    from utils import config
+
+    monkeypatch.setattr(config, "ADMIN_TOKEN", ADMIN_TOKEN)
+    return ADMIN_TOKEN
+
+
+@pytest.fixture
+def fake_indexing(monkeypatch):
     """Mock run_indexing pour ne pas refetch l'API."""
     from app import main as app_main
 
-    monkeypatch.setattr(app_main, "run_indexing", lambda **kwargs: 100)
+    calls = []
 
+    def fake_run_indexing(**kwargs):
+        calls.append(kwargs)
+        return 100
+
+    monkeypatch.setattr(app_main, "run_indexing", fake_run_indexing)
     fake_vs = MagicMock()
     fake_vs.size = 100
     monkeypatch.setattr(app_main, "VectorStoreManager", lambda: fake_vs)
+    return calls
 
-    r = client.post("/rebuild", json={"use_snapshot": True})
+
+def test_rebuild_calls_indexer(client, admin_token, fake_indexing):
+    r = client.post(
+        "/rebuild",
+        json={"use_snapshot": True},
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
     assert r.status_code == 200
+    assert len(fake_indexing) == 1
     body = r.json()
     assert body["rebuilt"] is True
     assert body["n_chunks"] == 100
+
+
+def test_rebuild_rejects_missing_token(client, admin_token, fake_indexing):
+    r = client.post("/rebuild", json={"use_snapshot": True})
+    assert r.status_code == 401
+    assert fake_indexing == []
+
+
+def test_rebuild_rejects_wrong_token(client, admin_token, fake_indexing):
+    r = client.post(
+        "/rebuild",
+        json={"use_snapshot": True},
+        headers={"Authorization": "Bearer wrong-token"},
+    )
+    assert r.status_code == 401
+    assert fake_indexing == []
+
+
+def test_rebuild_disabled_without_configured_token(client, monkeypatch, fake_indexing):
+    from utils import config
+
+    monkeypatch.setattr(config, "ADMIN_TOKEN", "")
+    r = client.post("/rebuild", json={"use_snapshot": True}, headers={"Authorization": "Bearer "})
+    assert r.status_code == 503
+    assert fake_indexing == []
+
+
+def test_cors_allows_only_configured_origins(client):
+    allowed = client.get("/health", headers={"Origin": "http://localhost:5173"})
+    assert allowed.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    denied = client.get("/health", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in denied.headers
